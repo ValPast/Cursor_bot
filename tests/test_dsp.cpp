@@ -56,6 +56,51 @@ struct Sim {
   }
 };
 
+// Тракт тестовой сборки: AD620 с усилением 500 -> 100 нФ/5 кОм, 2,2 кОм/10 нФ -> АЦП 10 кГц.
+struct AdcSim {
+  Sim &s; double gain;
+  std::mt19937 g{7};
+  double v1 = 0, v2 = 0;               // напряжения на 100 нФ и 10 нФ
+  void capture(int16_t *x, uint32_t *t, int n) {
+    std::normal_distribution<double> r(0, 1);
+    for (int i = 0; i < n; i++) {
+      for (int k = 0; k < 100; k++) {
+        s.step(0);
+        double in = gain * (s.scaleV * s.v + s.humV * sin(2 * M_PI * 60 * s.t) +
+                            s.noiseV * r(g) * sqrt(0.5 / Sim::dt / 5000));
+        in = std::max(-4.0, std::min(3.4, in));
+        double c = (in - v1 - v2) / 2200;
+        v1 += c / 100e-9 * Sim::dt;
+        v2 += (c - v2 / 5000) / 10e-9 * Sim::dt;
+        v2 = std::max(-1.9, std::min(1.9, v2));
+      }
+      double raw = 1650 / 0.8 + v2 * 1000 / 0.8 + 10 * r(g);
+      x[i] = (int16_t)std::max(0.0, std::min(4095.0, raw));
+      t[i] = (uint32_t)((s.t * 1e6 + 2 * r(g)) * 240) + 0xFFF00000u;
+    }
+  }
+};
+
+static VwFit runAdc(Sim &s, double lo, double hi) {   // повторяет readWire() при HW_AD620
+  static int16_t x[VW_MAX_SAMPLES], q[2000];
+  static uint32_t t[VW_MAX_SAMPLES], qt[2000];
+  AdcSim a{s, 500};
+  a.capture(q, qt, 2000);
+  auto pluck = [&](double f0, double f1, double sw, int n) {
+    s.sweep(f0, f1, sw);
+    a.capture(x, t, n);
+    VwFit r = vwFitSamples(x, t, n, 240e6, f0, f1);
+    if (r.ok && r.amp < 2.5 * vwToneAmp(q, qt, 2000, 240e6, r.freq)) r.ok = false;
+    if (r.freq < f0 * 0.9 || r.freq > f1 * 1.1) r.ok = false;
+    return r;
+  };
+  VwFit c = pluck(lo, hi, 400, 2500);
+  if (!c.ok) return c;
+  double h = std::max(30.0, c.freq * 0.04);
+  VwFit b = pluck(c.freq - h, c.freq + h, 200, 6000);
+  return b.ok ? b : c;
+}
+
 static VwFit run(Sim &s, double lo, double hi) {   // повторяет readWire()
   static uint32_t e[VW_MAX_EDGES];
   auto pluck = [&](double a, double b, double sw, double ls) {
@@ -93,10 +138,23 @@ int main() {
     printf("%-7.1f %-5.0f %4.1f мВ %3.0f мкВ %2.0f мкВ -> %9.4f Гц %+.4f %6.1f мкс n=%d %s\n", c.f, c.Q,
            c.sig, c.hum * 1e6, c.noise * 1e6, r.freq, r.freq - fd, r.residUs, r.used, r.ok ? "ok" : "НЕТ");
     CHECK(r.ok && fabs(r.freq - fd) < c.tol, "f=%.1f", c.f);
+    Sim s2{c.f, c.Q, k * c.sig, c.hum, c.noise};
+    r = runAdc(s2, c.lo, c.hi);
+    printf("        АЦП + AD620:                  %9.4f Гц %+.4f %6.1f мкс %5.0f мВ %s\n",
+           r.freq, r.freq - fd, r.residUs, r.amp * 0.8, r.ok ? "ok" : "НЕТ");
+    CHECK(r.ok && fabs(r.freq - fd) < c.tol, "АЦП f=%.1f", c.f);
   }
   { Sim s{800, 1000, 0, 0, 5e-6}; CHECK(!run(s, 400, 1300).ok, "обрыв датчика принят за сигнал"); }
   { Sim s{800, 1000, 0, 2e-3, 5e-6}; CHECK(!run(s, 400, 1300).ok, "60 Гц приняты за сигнал"); }
   { Sim s{800, 1000, 0, 0, 100e-6}; CHECK(!run(s, 400, 1300).ok, "шум принят за сигнал"); }
+
+  for (int seed = 1; seed <= 20; seed++) {
+    Sim a{800, 1000, 0, 0, 5e-6}, b{800, 1000, 0, .5e-3, 5e-6}, c{800, 1000, 0, 0, 100e-6};
+    a.g.seed(seed);
+    CHECK(!runAdc(a, 400, 1300 + seed).ok, "АЦП: обрыв принят за сигнал");
+    CHECK(!runAdc(b, 400, 1300 + seed).ok, "АЦП: 60 Гц приняты за сигнал");
+    CHECK(!runAdc(c, 400, 1300 + seed).ok, "АЦП: шум принят за сигнал");
+  }
 
   { // пропуски и лишние фронты
     std::vector<uint32_t> e; std::mt19937 g(2);

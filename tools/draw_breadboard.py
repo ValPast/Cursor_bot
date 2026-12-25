@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Пошаговая раскладка тестовой схемы на макетной плате 830 точек.
+"""Пошаговая раскладка тестовой схемы: ESP32 38 выводов + модуль AD620.
 
 Перед рисованием проверяет: отверстия не заняты дважды, а соединения
 совпадают с ожидаемыми цепями.   pip install matplotlib
@@ -19,67 +19,55 @@ Y = dict(a=11, b=10, c=9, d=8, e=7, f=4, g=3, h=2, i=1, j=0)
 Y.update({"T+": 14.6, "T-": 13.6, "B+": -2.6, "B-": -3.6})
 
 BAND = dict(ч="#111111", к="#7a4a21", К="#d02020", о="#f08020", ж="#f0d020", з="#20a040", ф="#8040a0")
-RES = {"47": "жфч", "1k": "кчК", "10k": "кчо", "22k": "ККо", "100k": "кчж", "1M": "кчз"}
+RES = {"47": "жфчз", "100": "кччч", "2k2": "ККчк", "10k": "кччК", "100k": "кччо", "1M": "кччж"}  # 5 полос, без допуска
+BAND["з"] = "#c9a227"  # множитель 0,1 - золото
 RED, BLK, BLU, GRN, ORG, VIO = "#d02020", "#222222", "#1f6fd0", "#1d9a4a", "#e07b00", "#8040b0"
 
 # (шаг, вид, имя, отверстие1, отверстие2, номинал/цвет, изгиб дуги)
 P = [
-    (1, "W", "", "T+60", "B+60", RED, 0), (1, "W", "", "T-61", "B-61", BLK, 0),
-    (1, "C", "C3", "T+46", "T-46", "10µ", 0), (1, "C", "C4", "T+36", "T-36", "100n", 0),
-    (1, "C", "C4", "B+19", "B-19", "100n", 0),
-    (1, "F", "3V3", "T+56", None, RED, 1), (1, "F", "GND", "T-53", None, BLK, 1),
-    # опоры
-    (2, "R", "R7", "B+7", "h7", "22k", 0), (2, "R", "R8", "h9", "B-9", "10k", 0),
-    (2, "C", "C8", "h11", "B-11", "1µ", 0),
-    (2, "W", "", "g7", "g9", GRN, 0), (2, "W", "", "f9", "f11", GRN, 0),
-    (2, "I", "U2", 33, 14, "MCP6004", 0),
-    (2, "W", "", "a36", "T+37", RED, 0), (2, "W", "", "j36", "B-36", BLK, 0),
-    (2, "R", "R9", "T+27", "a27", "10k", 0), (2, "R", "R10", "a29", "T-29", "10k", 0),
-    (2, "C", "C5", "a31", "T-31", "1µ", 0),
-    (2, "W", "", "d27", "d29", BLU, 0), (2, "W", "", "c29", "c31", BLU, 0), (2, "W", "", "d31", "a35", BLU, .3),
-    (2, "W", "", "d33", "d34", VIO, 0), (2, "W", "", "g33", "g34", VIO, 0),
-    (2, "W", "", "c33", "c37", VIO, 0), (2, "W", "", "b33", "b23", VIO, 0),
-    (2, "W", "", "e23", "f23", VIO, 0), (2, "W", "", "h23", "h35", VIO, 0), (2, "W", "", "g35", "g38", VIO, 0),
-    (2, "F", "39", "a33", None, VIO, 1),
-    # вход и первый усилитель
-    (3, "R", "R1", "c2", "c6", "47", 0), (3, "R", "R2", "c8", "c12", "47", 0),
-    (3, "R", "R5", "d6", "g6", "100k", 0), (3, "R", "R6", "d12", "g12", "100k", 0),
-    (3, "W", "", "f6", "f7", GRN, 0), (3, "W", "", "g11", "f12", GRN, 0),
-    (3, "I", "U1", 18, 8, "AD623", 0),
-    (3, "R", "R19", "d16", "g16", "1k", 0), (3, "W", "", "c16", "c18", BLU, 0), (3, "W", "", "h16", "h18", BLU, 0),
-    (3, "W", "", "b6", "a20", ORG, .22), (3, "W", "", "b12", "b19", BLU, .22),
-    (3, "W", "", "a21", "T-21", BLK, 0), (3, "W", "", "j19", "B+18", RED, 0),
-    (3, "W", "", "g21", "g23", VIO, 0),
-    (3, "F", "25", "a6", None, ORG, 1), (3, "F", "26", "a12", None, BLU, 1),
-    # второй каскад и компаратор
-    (4, "C", "C6", "i20", "i25", "47n", 0), (4, "R", "R11", "g25", "d25", "10k", 0),
-    (4, "W", "", "c25", "a38", ORG, .28),
-    (4, "R", "R12", "d38", "d43", "100k", 0), (4, "C", "C7", "b38", "b43", "330p", 0),
-    (4, "W", "", "c39", "c43", BLU, 0), (4, "R", "R13", "e43", "g43", "10k", 0),
-    (4, "W", "", "j37", "j43", ORG, .15), (4, "R", "R15", "i39", "i43", "1M", 0),
-    (4, "F", "13", "h39", None, GRN, -1),
+    (1, "W", "", "T-1", "B-1", BLK, 0), (1, "W", "", "T+2", "B+2", RED, 0),
+    (1, "C", "C3", "B+25", "B-25", "100µ", 0), (1, "C", "C4", "B+28", "B-28", "100n", 0),
+    (1, "F", "3V3", "T+6", None, RED, 1), (1, "F", "GND", "T-13", None, BLK, 1),
+    (1, "F", "GND модуля", "T-28", None, BLK, 1),
+    # вход усилителя; RX - временно вместо катушки
+    (2, "R", "R1", "c4", "c8", "47", 0), (2, "W", "", "b8", "b11", ORG, 0),
+    (2, "R", "RX", "c11", "c15", "100", 0), (2, "W", "", "b15", "b18", BLU, 0),
+    (2, "R", "R2", "c18", "c22", "47", 0),
+    (2, "R", "R4", "d8", "g8", "1M", 0), (2, "R", "R5", "d11", "g11", "100k", 0), (2, "R", "R6", "d15", "g15", "100k", 0),
+    (2, "W", "", "j11", "B-11", BLK, 0), (2, "W", "", "j15", "B-15", BLK, 0),
+    (2, "F", "25", "a4", None, ORG, 1), (2, "F", "26", "a22", None, BLU, 1), (2, "F", "27", "j8", None, VIO, -1),
+    (2, "F", "S+", "a11", None, ORG, 1), (2, "F", "S−", "a15", None, BLU, 1),
+    # от модуля к АЦП
+    (3, "R", "R3", "c25", "c29", "2k2", 0), (3, "C", "C1", "c30", "c32", "100n", 0), (3, "W", "", "b29", "b30", GRN, 0),
+    (3, "W", "", "b32", "b34", GRN, 0), (3, "W", "", "c34", "c37", GRN, 0),
+    (3, "R", "R9", "T+34", "a34", "10k", 0), (3, "D", "D1", "a37", "T+37", "1N5819", 0),
+    (3, "C", "C2", "d32", "g32", "10n", 0), (3, "R", "R10", "d34", "g34", "10k", 0), (3, "D", "D2", "g37", "d37", "1N5819", 0),
+    (3, "W", "", "j32", "B-32", BLK, 0), (3, "W", "", "j34", "B-34", BLK, 0), (3, "W", "", "j37", "B-37", BLK, 0),
+    (3, "F", "Vout", "a25", None, GRN, 1), (3, "F", "35", "a32", None, GRN, 1),
     # датчик
-    (5, "R", "R14", "B+3", "h3", "10k", 0), (5, "F", "36", "j3", None, GRN, 0),
-    (5, "F", "C+ красный", "a2", None, RED, 1), (5, "F", "C− чёрный", "b8", None, BLK, 1),
-    (5, "F", "T+ зелёный", "g3", None, GRN, 0), (5, "F", "T− белый", "B-2", None, "#888888", -1),
+    (4, "R", "R14", "T+41", "a41", "10k", 0), (4, "W", "", "b41", "b43", GRN, 0), (4, "W", "", "c43", "c45", GRN, 0),
+    (4, "F", "36", "a43", None, GRN, 1),
+    (4, "F", "C+ красный", "a8", None, RED, 1), (4, "F", "C− чёрный", "a18", None, BLK, 1),
+    (4, "F", "T+ зелёный", "a45", None, GRN, 1), (4, "F", "T− белый", "T-39", None, "#888888", 1),
 ]
+TEMP = {"RX"}   # на последнем шаге вынимается
 
 NETS = {  # ожидаемые цепи: по одной точке на каждый вывод
-    "3V3": "T+1 B+1 e36 f19".split(), "GND": "T-1 B-1 f36 e21".split(),
-    "VCM": "f7 f9 f11 f6 f12".split(), "DIV": "e27 e29 e31 e35".split(),
-    "VMID": "e33 e34 e37 f38 f35 f21".split(), "U2D": "f33 f34".split(),
-    "EXC_A": "e6 e20".split(), "EXC_B": "e12 e19".split(), "C+": ["e2"], "C-": ["e8"],
-    "RG1": "e16 e18".split(), "RG8": "f16 f18".split(), "AMP": ["f20"], "HP": ["f25"],
-    "N": "e25 e38".split(), "BP": "e39 e43".split(), "CMP": "f37 f43".split(), "OUT": ["f39"], "THERM": ["f3"],
+    "3V3": "T+1 B+1".split(), "GND": "T-1 B-1 h11 h15 h32 h34 h37".split(),
+    "EXC_A": ["e4"], "EXC_B": ["e22"], "C+": "e8 e11".split(), "C-": "e15 e18".split(), "TEST": ["f8"],
+    "VOUT": ["e25"], "RC": "e29 e30".split(), "SIG": "e32 e34 e37".split(), "THERM": "e41 e43 e45".split(),
 }
-PARTS = {  # деталь -> между какими цепями она стоит
-    "R1": ("C+", "EXC_A"), "R2": ("C-", "EXC_B"), "R5": ("EXC_A", "VCM"), "R6": ("EXC_B", "VCM"),
-    "R7": ("3V3", "VCM"), "R8": ("VCM", "GND"), "R9": ("3V3", "DIV"), "R10": ("DIV", "GND"), "R11": ("HP", "N"),
-    "R12": ("N", "BP"), "R13": ("BP", "CMP"), "R14": ("3V3", "THERM"), "R15": ("CMP", "OUT"), "R19": ("RG1", "RG8"),
-    "C3": ("3V3", "GND"), "C4": ("3V3", "GND"), "C5": ("DIV", "GND"), "C6": ("AMP", "HP"), "C7": ("N", "BP"), "C8": ("VCM", "GND"),
+PARTS = {  # деталь -> между какими цепями она стоит (у диодов порядок: анод, катод)
+    "R1": ("EXC_A", "C+"), "R2": ("EXC_B", "C-"), "RX": ("C+", "C-"), "R4": ("C+", "TEST"),
+    "R5": ("C+", "GND"), "R6": ("C-", "GND"), "R3": ("VOUT", "RC"), "C1": ("RC", "SIG"), "C2": ("SIG", "GND"),
+    "R9": ("3V3", "SIG"), "R10": ("SIG", "GND"), "D1": ("SIG", "3V3"), "D2": ("GND", "SIG"),
+    "R14": ("3V3", "THERM"), "C3": ("3V3", "GND"), "C4": ("3V3", "GND"),
 }
-FLAGS = {"3V3": "3V3", "GND": "GND", "25": "EXC_A", "26": "EXC_B", "39": "VMID", "13": "OUT", "36": "THERM",
+FLAGS = {"3V3": "3V3", "GND": "GND", "GND модуля": "GND", "25": "EXC_A", "26": "EXC_B", "27": "TEST", "35": "SIG", "36": "THERM",
+         "S+": "C+", "S−": "C-", "Vout": "VOUT",
          "C+ красный": "C+", "C− чёрный": "C-", "T+ зелёный": "THERM", "T− белый": "GND"}
+ESP = {"3V3": 1, "36": 3, "35": 6, "25": 9, "26": 10, "27": 11, "GND": 14}   # флажок -> номер вывода на распечатке
+MODULE = {"GND модуля": "GND", "S+": "S+", "S−": "S−", "Vout": "Vout"}
 
 
 def split(h):
@@ -101,8 +89,6 @@ def verify():
         return x
     for st, k, n, a, b, v, _ in P:
         holes = [x for x in (a, b) if isinstance(x, str)]
-        if k == "I":
-            holes = [f"{r}{a + i}" for i in range(b // 2) for r in "ef"]
         for h in holes:
             assert h not in used, f"отверстие {h} занято дважды: {used.get(h)} и {n or k}"
             used[h] = n or k
@@ -123,6 +109,9 @@ def verify():
             got = {root[find(strip(a))], root[find(strip(b))]}
             assert got == set(PARTS[n]), f"{n}: {got}, ожидалось {PARTS[n]}"
             seen.add(n)
+        if k == "D":
+            assert (root[find(strip(a))], root[find(strip(b))]) == PARTS[n], n
+            seen.add(n)
         if k == "F":
             assert root[find(strip(a))] == FLAGS[n], n
             seen.add(n)
@@ -138,40 +127,30 @@ def xy(h):
 
 
 def draw(ax, step, final=False):
-    ax.set_xlim(-6.2, 65); ax.set_ylim(-7.4, 19.4); ax.set_aspect("equal"); ax.axis("off")
-    ax.add_patch(FancyBboxPatch((0, -4.4), 63.9, 19.8, boxstyle="round,pad=.3", fc="#f6f3ea", ec="#b9b39f"))
-    ax.add_patch(Rectangle((.2, 5.1), 63.5, .8, fc="#e2ddcd", ec="none"))
+    ax.set_xlim(-1.5, 49.5); ax.set_ylim(-7.4, 19.4); ax.set_aspect("equal"); ax.axis("off")
+    ax.add_patch(FancyBboxPatch((0, -4.4), 47.6, 19.8, boxstyle="round,pad=.3", fc="#f6f3ea", ec="#b9b39f"))
+    ax.add_patch(Rectangle((.2, 5.1), 47.2, .8, fc="#e2ddcd", ec="none"))
     for r, col in (("T+", RED), ("T-", BLU), ("B+", RED), ("B-", BLU)):
         off = .55 if r[1] == "+" else -.55
-        ax.plot([1, 63], [Y[r] + off] * 2, color=col, lw=1)
+        ax.plot([1, 47], [Y[r] + off] * 2, color=col, lw=1)
         ax.text(.2, Y[r], "+" if r[1] == "+" else "−", color=col, ha="center", va="center", fontsize=13, weight="bold")
     for r, y in Y.items():
-        ax.scatter(range(1, 64), [y] * 63, s=5, color="#aaa595", zorder=1)
+        ax.scatter(range(1, 48), [y] * 47, s=8, color="#aaa595", zorder=1)
         if len(r) == 1:
-            for x in (.2, 63.8):
+            for x in (.2, 47.7):
                 ax.text(x, y, r, ha="center", va="center", fontsize=9, color="#555")
-    for c in [1] + list(range(5, 64, 5)):
+    for c in [1] + list(range(5, 48, 5)):
         for y in (12.1, -1.1):
             ax.text(c, y, c, ha="center", va="center", fontsize=8, color="#555")
 
-    for st, k, n, a, b, v, bend in sorted(P, key=lambda p: "IWRCF".index(p[1])):
-        if st > step:
+    for st, k, n, a, b, v, bend in sorted(P, key=lambda p: "WRCDF".index(p[1])):
+        if st > step or (n in TEMP and step >= 4):
             continue
         al = 1 if final or st == step else .3
         z = 3 if st == step else 2
-        if k == "I":
-            w = b // 2
-            ax.add_patch(Rectangle((a - .45, 4.35), w - .1, 2.3, fc="#2b2b2b", ec="black", alpha=al, zorder=z))
-            ax.add_patch(Circle((a - .05, 4.95 + .9), .22, fc="#ddd", alpha=al, zorder=z + 1))
-            ax.text(a + w / 2 - .4, 5.5, f"{n}\n{v}" if w < 5 else f"{n} {v}", color="white", ha="center", va="center",
-                    fontsize=7.5 if w < 5 else 10, alpha=al, zorder=z + 1)
-            for i in range(w):
-                for y in (6.8, 4.2):
-                    ax.add_patch(Rectangle((a + i - .15, y - .2), .3, .4, fc="#999", alpha=al, zorder=z))
-            continue
         x1, y1 = xy(a)
         if k == "F":
-            sensor = n[:2] in ("C+", "C−", "T+", "T−")
+            sensor = st == 4 and n[:2] in ("C+", "C−", "T+", "T−")
             xt = x1 if bend else -3.6
             yt = {1: 18.4 if sensor else 16.7, -1: -6, 0: y1}[bend]
             ax.plot([x1, xt], [y1, yt], color=v, lw=2.4, alpha=al, zorder=5)
@@ -189,62 +168,60 @@ def draw(ax, step, final=False):
         ax.plot([x1, x2], [y1, y2], color="#777", lw=1.5, alpha=al, zorder=z + 3)
         mx, my = (x1 + x2) / 2, (y1 + y2) / 2
         horiz = y1 == y2
-        if "T" in a + b or "B" in a + b:      # деталь к шине: тело между шиной и рядом
+        if (a[1] in "+-") != (b[1] in "+-"):      # деталь к шине: тело между шиной и рядом
             my = {True: 12.4, False: -1.2}[max(y1, y2) > 12] if len(set((a[0], b[0])) & set("TB")) == 1 else my
-        if k == "R":
+        if k == "D":
+            ax.add_patch(Rectangle((mx - .4, my - .8), .8, 1.6, fc="#222", ec="black", alpha=al, zorder=z + 4))
+            ax.add_patch(Rectangle((mx - .4, my + (.35 if y2 > y1 else -.65)), .8, .3, fc="#ddd", alpha=al, zorder=z + 5))
+        elif k == "R":
             L, W = (2.3, .85)
             w, h = (L, W) if horiz else (W, L if abs(y1 - y2) > 2.5 else 1.9)
-            ax.add_patch(FancyBboxPatch((mx - w / 2, my - h / 2), w, h, boxstyle="round,pad=.05", fc="#ead7ae", ec="#8d7a4c", alpha=al, zorder=z + 4))
+            ax.add_patch(FancyBboxPatch((mx - w / 2, my - h / 2), w, h, boxstyle="round,pad=.05", fc="#a9d3ec", ec="#4a7a99", alpha=al, zorder=z + 4))
             for i, c in enumerate(RES[v]):
-                t = -.55 + i * .5
+                t = -.75 + i * .42
                 q = (mx + t - .11, my - W / 2 - .03, .22, W + .06) if horiz else (mx - W / 2 - .03, my - t - .11, W + .06, .22)
                 ax.add_patch(Rectangle(q[:2], q[2], q[3], fc=BAND[c], alpha=al, zorder=z + 5))
         else:
             small = abs(y1 - y2) == 1
-            ax.add_patch(Circle((mx, my), .42 if small else .62, fc="#4a7fb5" if v == "10µ" else "#d98a3d", ec="#7a4a14", alpha=al, zorder=z + 4))
+            ax.add_patch(Circle((mx, my), .42 if small else .62, fc="#4a7fb5" if v == "100µ" else "#d98a3d", ec="#7a4a14", alpha=al, zorder=z + 4))
         lab = f"{n} {v}"
         kw = dict(fontsize=8.2, weight="bold", alpha=al, zorder=9, bbox=dict(fc="white", ec="none", pad=.6, alpha=.85 * al))
         if horiz:
-            ax.text(mx, my + (.95 if n not in ("C6", "R12") else -.95), lab, ha="center", va="center", **kw)
+            ax.text(mx, my + (-.95), lab, ha="center", va="center", **kw)
         elif abs(y1 - y2) == 1:
             ax.text(mx + .7, my, lab, ha="left", va="center", **kw)
         else:
-            left = n in ("R9", "R7", "R5", "R14")
-            ax.text(mx + (-.6 if left else .6), my + (-.75 if n in ("R10", "R8") else .75 if n in ("C5", "C8") else 0),
+            left = n in ("R9", "R4", "C2")
+            ax.text(mx + (-.6 if left else .6), my + (-.95 if n == "R10" else .95 if n == "D2" else 0),
                     lab, ha="right" if left else "left", va="center", **kw)
 
 
 STEPS = {
-    1: ("Питание", "USB пока НЕ подключайте. Соедините верхние и нижние шины: красный провод «+» с «+», чёрный «−» с «−». "
-        "Поставьте конденсаторы. У C3 длинная ножка – в «+». Провода 3V3 и GND идут к одноимённым выводам FireBeetle.",
-        "Подключите USB. Между «+» и «−» на верхних И нижних шинах: 3,3 В. На правом и левом краю шины одинаково "
-        "(у части макеток шина разорвана посередине – тогда поставьте перемычку). Отключите USB."),
-    2: ("Опорные напряжения", "U2 (MCP6004) ставьте выемкой/точкой ВЛЕВО: вывод 1 – в отверстии e33. "
-        "Фиолетовые провода – опора 1,65 В, зелёные – 1,0 В. Провод 39 – к выводу 39 (A1) платы.",
-        "USB включён. Чёрный щуп на «−». Красный на ряд 33 сверху: 1,6–1,7 В. На ряд 9 снизу: 0,95–1,1 В. "
-        "Микросхема не должна греться. Не так – сразу отключить USB и проверить."),
-    3: ("Возбуждение и первый усилитель", "U1 (AD623) – точкой ВЛЕВО: вывод 1 в e18. "
-        "Провода 25 и 26 – к выводам 25 (D2) и 26 (D3) платы. Датчик пока не подключаем.",
-        "USB включён. Ряд 20 снизу (выход U1): около 1,65 В. Ряды 6 и 12 сверху: около 1,0 В, "
-        "но измеряйте через 1,5 минуты после включения, когда плата уснёт."),
-    4: ("Второй усилитель и компаратор", "Провод 13 – к выводу 13 (D7) платы. "
-        "Оранжевые провода длинные: кладите их плотно к плате, это чувствительные места.",
-        "Подключите USB, откройте монитор порта (115200), нажмите RST. Команда noise: близко к 0. "
-        "Коснитесь пальцем ряда 2 сверху и повторите noise: число может вырасти, значит усилитель слышит вход."),
-    5: ("Датчик", "Сначала прозвоните датчик мультиметром: пара катушки 50–200 Ом, пара термистора около 3 кОм. "
-        "C+ и C− – катушка, T+ и T− – термистор. Провод 36 – к выводу 36 (A0). Экран – в «−».",
+    1: ("Питание", "Сначала уберите ВСЕ старые провода, USB отключён. ESP32 и модуль AD620 оставьте на той макетке, где стоят. "
+        "Мелкие детали собираем на второй, пустой. Минус C3 (светлая полоса на корпусе) – в «−». "
+        "Отдельный провод: вывод 19 (VIN 5V) ESP32 – к Vin модуля. Это единственный провод с 5 В, в шины его НЕ втыкать.",
+        "Подключите USB, чёрный щуп на «−». Шины «+» сверху и снизу: 3,3 В. Vin модуля: 4,5–5 В. "
+        "Вывод V− модуля: примерно от −4 до −5 В, с минусом. Если что-то греется или цифры не те – отключить USB."),
+    2: ("Вход усилителя", "RX 100 Ом временно заменяет катушку датчика, на шаге 4 его вынем. "
+        "Флажки S+ и S− идут к модулю, флажки 25, 26, 27 – к ESP32.",
+        "USB включён. Щупы на Vout и GND модуля. Крутите винт НОЛЬ (тот, что ближе к S+, на корпусе W103), "
+        "пока не станет 0 В ± 0,2. Винт многооборотный, до 25 оборотов. Не доходит до нуля – убавьте усиление вторым винтом (W104)."),
+    3: ("Сигнал в ESP32", "У диодов важна полоска: у D1 она в сторону «+», у D2 – в сторону ряда 37 сверху. "
+        "Провод 35 подключайте последним, после измерения справа.",
+        "Ряд 32 сверху: 1,5–1,8 В, тогда подключите провод 35. В мониторе порта (115200) нажмите EN и наберите test. "
+        "Крутите винт УСИЛЕНИЕ (W104), пока не появится ХОРОШО. Частота должна быть 800 Гц. Потом снова проверьте ноль, как на шаге 2."),
+    4: ("Датчик", "Выньте RX (100 Ом). Прозвоните датчик мультиметром: катушка обычно 50–200 Ом, термистор около 3 кОм. "
+        "C+ и C− – катушка, T+ и T− – термистор. Цвета у вашего датчика могут отличаться. Экран – в «−».",
         "Команда read: температура похожа на комнатную. Команда scan: в одном диапазоне появится частота. "
         "Команда monitor: частота стоит на месте. Слегка нажмите на датчик – частота меняется, отпустите – возвращается."),
 }
-NEED = ("Что нужно", [
-    ("Плата FireBeetle 2 ESP32-E с припаянными штырями", "1"), ("Макетная плата на 830 точек", "1"),
-    ("AD623AN (8 ножек) – U1", "1"), ("MCP6004-I/P (14 ножек) – U2", "1"),
-    ("47 Ом  [жёлтый-фиолетовый-чёрный]  R1, R2", "2"), ("1 кОм  [коричневый-чёрный-красный]  R19", "1"),
-    ("10 кОм  [коричневый-чёрный-оранжевый]  R8–R11, R13, R14", "6"), ("22 кОм  [красный-красный-оранжевый]  R7", "1"),
-    ("100 кОм  [коричневый-чёрный-жёлтый]  R5, R6, R12", "3"), ("1 МОм  [коричневый-чёрный-зелёный]  R15", "1"),
-    ("330 пФ  [надпись 331]  C7", "1"), ("47 нФ  [473]  C6", "1"), ("100 нФ  [104]  C4", "2"),
-    ("1 мкФ  [105]  C5, C8", "2"), ("10 мкФ электролит  C3 (длинная ножка – плюс)", "1"),
-    ("Провода-перемычки «папа-папа» и «папа-мама», мультиметр, USB-C кабель", "")])
+LAST = len(STEPS)
+NEED = ("Берём из того, что у вас есть", [
+    ("Плата ESP32 на 38 выводов (ESP-32D)", "1"), ("Синий модуль AD620", "1"), ("Макетная плата на 830 точек (снимите с неё Arduino Nano)", "1"),
+    ("47 Ом  R1, R2", "2"), ("100 Ом  RX", "1"), ("2,2 кОм  R3", "1"), ("10 кОм  R9, R10, R14", "3"),
+    ("100 кОм  R5, R6", "2"), ("1 МОм  R4", "1"),
+    ("10 нФ  [103]  C2", "1"), ("100 нФ  [104]  C1, C4", "2"), ("100 мкФ 16 В  C3", "1"),
+    ("Диод 1N5819  D1, D2", "2"), ("Провода-перемычки, мультиметр, кабель USB-C", "")])
 
 
 CNAME = {RED: "красный", BLK: "чёрный", BLU: "синий", GRN: "зелёный", ORG: "оранжевый", VIO: "фиолетовый"}
@@ -255,37 +232,45 @@ def hole(h):
     return h if len(r) == 1 else ("верхний " if r[0] == "T" else "нижний ") + ("«+»" if r[1] == "+" else "«−»")
 
 
+SENSOR = {"C+ красный", "C− чёрный", "T+ зелёный", "T− белый"}
+
+
 def placement(step):
     out = []
     for st, k, n, a, b, v, _ in P:
         if st != step:
             continue
-        if k == "I":
-            out.append((0, f"{n} {v}: вывод 1 в e{a}, точка слева"))
+        if k == "D":
+            out.append((1, f"{n} {v}: {hole(a)} — {hole(b)} (полоска здесь)"))
         elif k in "RC":
             out.append((1, f"{n} {v}: {hole(a)} — {hole(b)}"))
         elif k == "W":
             out.append((2, f"провод {CNAME[v]}: {hole(a)} — {hole(b)}"))
         else:
-            sens = n[:2] in ("C+", "C−", "T+", "T−")
-            out.append((3, f"{hole(a)} — " + (f"датчик {n}" if sens else f"вывод {n} платы")))
+            to = f"датчик {n}" if st == 4 and n in SENSOR else f"модуль AD620, {MODULE[n]}" if n in MODULE else \
+                f"ESP32, вывод {ESP[n]} ({n if not n.isdigit() else 'GPIO' + n})"
+            out.append((3, f"{hole(a)} — {to}"))
+    if step == 1:
+        out.append((3, "ESP32, вывод 19 (5V) — модуль, Vin"))
+    if step == LAST:
+        out.append((0, "вынуть RX 100 Ом (c11 — c15)"))
     return [t for _, t in sorted(out, key=lambda x: x[0])]
 
 
 def page(step):
     fig = plt.figure(figsize=(16, 12.2), facecolor="white")
-    ax = fig.add_axes([.005, .40, .99, .55]); draw(ax, step, step == 6)
-    if step == 6:
+    ax = fig.add_axes([.005, .40, .99, .55]); draw(ax, step, step > LAST)
+    if step > LAST:
         fig.text(.02, .96, "Готовая сборка целиком", fontsize=24, weight="bold")
-        rows = ["Квадратные флажки – номера выводов на плате FireBeetle. Скруглённые C+ C− T+ T− – провода датчика.",
-                "В тестовой сборке нет аккумулятора, часов DS3231 и защиты входа: питание только от USB,",
-                "датчик на коротком кабеле, в помещении. Не подключайте её к датчику на объекте.",
-                "Поэтому сообщение «DS3231 не отвечает» и флаг 8 в данных – это нормально."]
+        rows = ["Квадратные флажки с цифрами – GPIO на ESP32; S+, S−, Vout, GND модуля – выводы AD620; скруглённые – провода датчика.",
+                "Мимо макетки идёт один провод: вывод 19 (VIN 5V) ESP32 – Vin модуля.",
+                "Питание только от USB, датчик на коротком кабеле и в помещении: защиты от грозы здесь нет.",
+                "Сообщение «DS3231 не отвечает» и флаг 8 в данных – это нормально, часов в сборке нет."]
         for i, t in enumerate(rows):
             fig.text(.02, .34 - i * .035, t, fontsize=15)
         return fig
     t, do, chk = STEPS[step]
-    fig.text(.02, .96, f"Шаг {step} из 5. {t}", fontsize=24, weight="bold")
+    fig.text(.02, .96, f"Шаг {step} из {LAST}. {t}", fontsize=24, weight="bold")
     fig.text(.98, .965, "яркое – ставим сейчас, бледное – уже стоит", fontsize=12, ha="right", color="#666")
     for x, h, tx, c in ((.02, "Собираем", do, "#1455a4"), (.51, "Проверяем", chk, "#1d7a3c")):
         fig.text(x, .375, h, fontsize=16, weight="bold", color=c)
@@ -300,18 +285,56 @@ def page(step):
 
 
 def cover():
-    fig = plt.figure(figsize=(16, 10.2), facecolor="white")
-    fig.text(.05, .91, "Тестовая сборка на макетной плате", fontsize=28, weight="bold")
-    fig.text(.05, .855, NEED[0], fontsize=19, weight="bold", color="#1455a4")
+    fig = plt.figure(figsize=(16, 12.2), facecolor="white")
+    fig.text(.03, .945, "SciBIM: тестовая сборка из ваших деталей", fontsize=27, weight="bold")
+    fig.text(.03, .895, NEED[0], fontsize=18, weight="bold", color="#1455a4")
     for i, (a, b) in enumerate(NEED[1]):
-        fig.text(.05, .815 - i * .034, f"{b + ' ×' if b else '     '}  {a}", fontsize=13.5)
-    fig.text(.05, .255, "Как устроена макетка", fontsize=19, weight="bold", color="#1455a4")
-    for i, s in enumerate(["Пять отверстий одного ряда a–e соединены между собой. Так же соединены f–j. Через середину соединения нет.",
-                           "Адрес отверстия – буква и номер: e33 = линия e, ряд 33. Важно попасть в свой ряд и свою половину, буква может быть другой.",
-                           "Длинные линии «+» и «−» по краям – шины питания.",
-                           "Сначала прошейте плату отдельно от макетки (инструкция в README, раздел «Прошивка»), потом собирайте.",
-                           "Собирайте при отключённом USB. Полоски на резисторах даны для 4-полосных; у 5-полосных проверяйте мультиметром."]):
-        fig.text(.05, .215 - i * .036, "• " + s, fontsize=13.5)
+        fig.text(.03, .862 - i * .029, f"{b + ' ×' if b else '     '}  {a}", fontsize=13.5)
+    fig.text(.03, .43, "Перед началом", fontsize=18, weight="bold", color="#1455a4")
+    rules = ["Прошейте ESP32, пока к ней ничего не подключено (README, раздел «Прошивка»).",
+             "Детали и провода вставляйте только при отключённом USB. Блок 12 В и ZK-4KX не нужны и НЕ подключаются.",
+             "Пять отверстий ряда a–e соединены между собой, f–j тоже. Через середину соединения нет. Адрес c25 = линия c, ряд 25.",
+             "Важно попасть в свой ряд и свою половину; буква внутри половины может быть другой. Номер отверстия в шинах «+» и «−» не важен.",
+             "Плата ESP32 и модуль остаются на своей макетке. Провод к ним втыкайте в свободное отверстие того же ряда, что и нужный вывод.",
+             "Резисторы перед установкой проверяйте мультиметром: на синих корпусах цвета легко перепутать.",
+             "Шаг не прошёл проверку – дальше не идите, пришлите фото и показания."]
+    y = .397
+    for r in rules:
+        t = textwrap.fill(r, 135)
+        fig.text(.03, y, "•", fontsize=13.5, va="top"); fig.text(.042, y, t, fontsize=13.5, va="top", linespacing=1.3)
+        y -= .029 + .022 * t.count("\n") + .008
+    fig.text(.03, .045, "Красный модуль TB6612, транзисторы и Arduino Nano в этой сборке не участвуют. TB6612 пригодится, если сигнал датчика окажется слабым.",
+             fontsize=13, color="#555")
+
+    ax = fig.add_axes([.42, .44, .57, .47]); ax.set_xlim(0, 32); ax.set_ylim(0, 21.5); ax.axis("off")
+    ax.text(6.3, 21, "ESP32, разъём USB внизу", ha="center", fontsize=14, weight="bold")
+    ax.add_patch(FancyBboxPatch((4.6, .8), 5.4, 19.3, boxstyle="round,pad=.1", fc="#2b2b2b"))
+    ax.add_patch(Rectangle((5.5, 11.5), 3.6, 6.5, fc="#aaa")); ax.text(7.3, 14.7, "ESP-32D", ha="center", fontsize=11)
+    ax.add_patch(Rectangle((6.3, 0), 2, 2, fc="#bbb")); ax.text(7.3, .9, "USB", ha="center", fontsize=9)
+    use = {1: ("3V3", RED), 3: ("GPIO36", GRN), 6: ("GPIO35", GRN), 9: ("GPIO25", ORG), 10: ("GPIO26", BLU), 11: ("GPIO27", VIO),
+           14: ("GND", BLK), 19: ("VIN 5V", "#a00000")}
+    assert {n: ESP[k] for k, n in (("3V3", "3V3"), ("36", "36"), ("35", "35"), ("25", "25"), ("26", "26"), ("27", "27"), ("GND", "GND"))} \
+        == {t.replace("GPIO", ""): p for p, (t, _) in use.items() if p != 19}
+    for p in range(1, 20):
+        y = 20.3 - p
+        ax.add_patch(Circle((5, y), .22, fc=use[p][1] if p in use else "#888", ec="white", zorder=4))
+        ax.add_patch(Circle((9.6, y), .22, fc="#888", ec="white"))
+        if p in use:
+            ax.text(4.2, y, f"{use[p][0]}  вывод {p}", ha="right", va="center", fontsize=11.5, color=use[p][1], weight="bold")
+    ax.text(22.6, 21, "Модуль AD620 (винты сверху)", ha="center", fontsize=14, weight="bold")
+    ax.add_patch(FancyBboxPatch((17.5, 3.4), 10, 14.6, boxstyle="round,pad=.1", fc="#17457c"))
+    for i, (t, c, to) in enumerate((("S+", ORG, "ряд 11"), ("S−", BLU, "ряд 15"), ("GND", BLK, "«−»"), ("Vin", "#a00000", "5V ESP32"))):
+        x = 19 + i * 2.35
+        ax.add_patch(Circle((x, 17.2), .3, fc=c, ec="white")); ax.text(x, 16.1, t, color="white", ha="center", fontsize=11, weight="bold")
+        ax.text(x, 18.8 + .85 * (i % 2), to, color=c, ha="center", fontsize=11, weight="bold"); ax.plot([x, x], [17.5, 18.6 + .85 * (i % 2)], color=c, lw=2)
+    for x, t, w in ((18.1, "НОЛЬ", "W103"), (21.5, "УСИЛЕНИЕ", "W104")):
+        ax.add_patch(Rectangle((x, 7), 3, 6.4, fc="#3f8fe0", ec="#0a2a55")); ax.add_patch(Circle((x + 1.5, 8.2), .7, fc="#d8b04a", ec="#7a5a10"))
+        ax.plot([x + 1, x + 2], [7.9, 8.5], color="#7a5a10", lw=2)
+        ax.text(x + 1.5, 11.4, w, ha="center", fontsize=11); ax.text(x + 1.5, 10, t, ha="center", fontsize=9.5 if len(t) > 5 else 11, weight="bold")
+    for i, (t, c, to) in enumerate((("GND", "#888", ""), ("Vout", GRN, "ряд 25"), ("GND", "#888", ""), ("V−", "#888", "только измерить"))):
+        x = 19 + i * 2.35
+        ax.add_patch(Circle((x, 4.2), .3, fc=c, ec="white")); ax.text(x, 5.1, t, color="white", ha="center", fontsize=11, weight="bold")
+        ax.text(x, 2.1, to, color=c if c == GRN else "#555", ha="center", fontsize=11, weight="bold")
     return fig
 
 
@@ -319,7 +342,7 @@ if __name__ == "__main__":
     verify()
     OUT.mkdir(parents=True, exist_ok=True)
     with PdfPages(OUT / "breadboard.pdf") as pdf:
-        for name, f in [("0_parts", cover())] + [(f"step_{s}" if s < 6 else "complete", page(s)) for s in range(1, 7)]:
+        for name, f in [("0_parts", cover())] + [(f"step_{s}" if s <= LAST else "complete", page(s)) for s in range(1, LAST + 2)]:
             f.savefig(OUT / f"{name}.png", dpi=100)
             pdf.savefig(f)
             plt.close(f)

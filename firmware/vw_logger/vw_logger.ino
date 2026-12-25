@@ -2,7 +2,7 @@
 // Проснуться -> возбудить струну -> измерить частоту и температуру ->
 // записать во внутреннюю flash -> уснуть до следующей отметки времени.
 //
-// Плата: FireBeetle 2 ESP32-E (DFR0654). Внешние библиотеки не нужны.
+// Вариант схемы выбирается в config.h (HW_AD620). Внешние библиотеки не нужны.
 // Нажмите RST: логгер сделает замер, мигнёт светодиодом (3 коротких = струна
 // отвечает, 1 длинный = нет) и 60 с будет ждать команд в Serial 115200.
 
@@ -109,6 +109,7 @@ static uint32_t nowTime(bool &rtcOk) {
 
 // --------------------------------------------------------- струнный датчик
 
+#if !HW_AD620
 static uint32_t edgeBuf[VW_MAX_EDGES];
 static volatile int edgeCount = 0;
 
@@ -130,6 +131,32 @@ static int listen(uint32_t ms) {
   detachInterrupt(digitalPinToInterrupt(PIN_SIG));
   return edgeCount;
 }
+#else
+constexpr int QUIET_N = 2000;          // 0,2 с тишины перед возбуждением
+constexpr uint32_t SAMPLE_US = 100;    // 10 кГц
+static int16_t smp[VW_MAX_SAMPLES], quiet[QUIET_N];
+static uint32_t smpT[VW_MAX_SAMPLES], quietT[QUIET_N];
+
+// Отсчёты АЦП с фактическими моментами времени.
+static void capture(int16_t *x, uint32_t *t, int n) {
+  const uint32_t step = SAMPLE_US * getCpuFrequencyMhz();
+  analogRead(PIN_SIG);                 // первая настройка канала медленная
+  uint32_t next = ESP.getCycleCount();
+  for (int i = 0; i < n; i++) {
+    while ((int32_t)(ESP.getCycleCount() - next) < 0) {}
+    t[i] = ESP.getCycleCount();
+    x[i] = analogRead(PIN_SIG);
+    next = t[i] + step;
+  }
+}
+
+static float rmsMv(const int16_t *x, int n) {
+  double m = vwMean(x, n), s = 0;
+  for (int i = 0; i < n; i++) s += (x[i] - m) * (x[i] - m);
+  return sqrt(s / n) * MV_PER_LSB;
+}
+#endif
+static float lastMv = 0;               // амплитуда последнего замера на входе АЦП
 
 // Противофазный меандр с линейно растущей частотой, затем выводы - в воздух.
 static void sweep(float f0, float f1, uint32_t ms) {
@@ -155,15 +182,30 @@ static void sweep(float f0, float f1, uint32_t ms) {
 
 static VwFit pluck(float f0, float f1, uint32_t sweepMs, uint32_t listenMs) {
   sweep(f0, f1, sweepMs);
+#if HW_AD620
+  const double tps = getCpuFrequencyMhz() * 1e6;
+  int n = min((int)(listenMs * 1000 / SAMPLE_US), VW_MAX_SAMPLES);
+  capture(smp, smpT, n);
+  VwFit r = vwFitSamples(smp, smpT, n, tps, f0, f1);
+  lastMv = r.amp * MV_PER_LSB;
+  // То, что звучало и до возбуждения, - наводка, а не струна.
+  if (r.ok && r.amp < 2.5 * vwToneAmp(quiet, quietT, QUIET_N, tps, r.freq)) r.ok = false;
+#else
   int n = listen(listenMs);
   VwFit r = vwFitEdges(edgeBuf, n, getCpuFrequencyMhz() * 1e6);
+#endif
   if (r.freq < f0 * 0.9 || r.freq > f1 * 1.1) r.ok = false;
   return r;
 }
 
 // Грубый проход по всему диапазону, затем точный возле найденной частоты.
 static VwFit readWire(float f0, float f1, uint8_t &flags) {
+#if HW_AD620
+  capture(quiet, quietT, QUIET_N);
+  if (rmsMv(quiet, QUIET_N) > 300) flags |= FLAG_NOISE;
+#else
   if (listen(60) > 12) flags |= FLAG_NOISE;
+#endif
   VwFit a = pluck(f0, f1, 400, 250);
   if (!a.ok) {
     flags |= FLAG_NO_SIGNAL;
@@ -179,9 +221,10 @@ static VwFit readWire(float f0, float f1, uint8_t &flags) {
 // ----------------------------------------------------- термистор и батарея
 
 static float avgMv(int pin) {
-  uint32_t s = 0;
-  for (int i = 0; i < 32; i++) s += analogReadMilliVolts(pin);
-  return s / 32.0f;
+  uint32_t s = 0, n = 0, t0 = millis();
+  // С АЦП на сигнальном выводе усредняем целое число периодов сети.
+  do { s += analogReadMilliVolts(pin); n++; } while (n < 32 || (HW_AD620 && millis() - t0 < 100));
+  return (float)s / n;
 }
 
 static float readThermC() {
@@ -190,7 +233,7 @@ static float readThermC() {
   return vwThermC(R_THERM_REF * v / (va - v));
 }
 
-static uint16_t readBatMv() { return (uint16_t)(2 * avgMv(PIN_VBAT)); }
+static uint16_t readBatMv() { return PIN_VBAT < 0 ? 0 : (uint16_t)(2 * avgMv(PIN_VBAT)); }
 
 static bool batteryLow() {
   uint16_t mv = readBatMv();
@@ -304,9 +347,12 @@ static void printHelp() {
       "  monitor              замеры подряд, любая клавиша - стоп\n"
       "  scan                 поиск неизвестного датчика по диапазонам\n"
       "  noise                уровень наводок без возбуждения\n"
+#if HW_AD620
+      "  test                 проверка усилителя: вместо катушки резистор 100 Ом\n"
+#endif
       "  settime ГГГГ-ММ-ДД чч:мм:сс\n"
       "  interval <секунды>   период записи, 10...86400\n"
-      "  range <Гц> <Гц>      диапазон возбуждения, 300...6000\n"
+      "  range <Гц> <Гц>      диапазон возбуждения, 300...4000\n"
       "  gf <число>           мкε на digit из паспорта, 0 = выкл\n"
       "  dump                 журнал в CSV\n"
       "  erase yes            стереть журнал\n"
@@ -349,17 +395,57 @@ static void dumpLog() {
   Serial.printf("#END records=%u bad=%u\n", (unsigned)n, (unsigned)bad);
 }
 
+static void printLive() {
+  printRecord(measure());
+  if (HW_AD620) Serial.printf("   сигнал около %.0f мВ\n", lastMv);
+}
+
+#if HW_AD620
+static void showNoise() {
+  capture(quiet, quietT, QUIET_N);
+  double tps = getCpuFrequencyMhz() * 1e6;
+  Serial.printf("Наводка: всего %.0f мВ, из них 60 Гц %.0f мВ, 50 Гц %.0f мВ. Середина %.2f В (нужно 1.5-1.8)\n",
+                rmsMv(quiet, QUIET_N), vwToneAmp(quiet, quietT, QUIET_N, tps, 60) * MV_PER_LSB,
+                vwToneAmp(quiet, quietT, QUIET_N, tps, 50) * MV_PER_LSB, avgMv(PIN_VMID) / 1000);
+}
+
+// Известный сигнал 800 Гц на вход усилителя: проверяет весь тракт без датчика.
+static void selfTest() {
+  while (Serial.available()) Serial.read();
+  Serial.println("Вместо катушки должен стоять резистор 100 Ом. Любая клавиша - стоп.");
+  digitalWrite(PIN_EXC_B, LOW);
+  pinMode(PIN_EXC_B, OUTPUT);
+  ledcAttach(PIN_TEST, 800, 8);
+  ledcWrite(PIN_TEST, 128);
+  while (!Serial.available()) {
+    delay(200);
+    capture(smp, smpT, 3000);
+    VwFit r = vwFitSamples(smp, smpT, 3000, getCpuFrequencyMhz() * 1e6, 700, 900);
+    float mv = r.amp * MV_PER_LSB, g = mv / TEST_MV_PER_GAIN;
+    if (!r.ok) Serial.println("нет сигнала 800 Гц");
+    else Serial.printf("%.2f Гц, %.0f мВ, усиление около %.0f %s\n", r.freq, mv, g,
+                       g < 300 ? "- прибавьте" : g > 700 ? "- убавьте" : "- ХОРОШО");
+  }
+  while (Serial.available()) Serial.read();
+  ledcDetach(PIN_TEST);
+  pinMode(PIN_TEST, INPUT);
+  pinMode(PIN_EXC_B, INPUT);
+}
+#endif
+
 static void scanBands() {
   const float bands[][2] = {{400, 750}, {700, 1300}, {1200, 2300}, {2200, 3600}};
   for (auto &b : bands) {
     uint8_t fl = 0;
+    if (HW_AD620) delay(1500);         // струна должна затихнуть
     VwFit r = readWire(b[0], b[1], fl);
     Serial.printf("%4.0f-%4.0f Гц: ", b[0], b[1]);
-    if (r.ok) Serial.printf("%.3f Гц, разброс %.1f мкс%s\n", r.freq, r.residUs,
-                            fl & FLAG_NOISE ? ", НАВОДКА" : "");
+    if (r.ok) Serial.printf("%.3f Гц, разброс %.1f мкс, сигнал %.0f мВ%s\n", r.freq, r.residUs,
+                            lastMv, fl & FLAG_NOISE ? ", НАВОДКА" : "");
     else Serial.println("нет ответа");
   }
-  Serial.println("Верный диапазон - с наименьшим разбросом. Задайте его: range <Гц> <Гц>");
+  Serial.println(HW_AD620 ? "Верный диапазон - с наибольшим сигналом. Задайте его: range <Гц> <Гц>" :
+                 "Верный диапазон - с наименьшим разбросом. Задайте его: range <Гц> <Гц>");
 }
 
 // true = закончить консоль и начать запись
@@ -368,23 +454,33 @@ static bool runCommand(String line) {
   int y, mo, d, h, mi, s;
   float a, b;
   if (line == "status") printStatus();
-  else if (line == "read") { printHeader(); printRecord(measure()); }
+  else if (line == "read") { printHeader(); printLive(); }
   else if (line == "monitor") {
     printHeader();
     while (Serial.available()) Serial.read();
-    while (!Serial.available()) { printRecord(measure()); delay(500); }
+    while (!Serial.available()) { printLive(); delay(HW_AD620 ? 1500 : 500); }
     while (Serial.available()) Serial.read();
   }
   else if (line == "scan") scanBands();
+#if HW_AD620
+  else if (line == "noise") showNoise();
+  else if (line == "test") selfTest();
+#else
   else if (line == "noise") {
     int n = listen(1000);
     Serial.printf("Фронтов за 1 с без возбуждения: %d%s\n", n,
                   n >= VW_MAX_EDGES ? " (предел буфера)" : "");
   }
+#endif
   else if (sscanf(line.c_str(), "settime %d-%d-%d %d:%d:%d", &y, &mo, &d, &h, &mi, &s) == 6) {
     bool ok = y >= 2024 && y < 2100 && mo >= 1 && mo <= 12 && d >= 1 && d <= 31 &&
               h >= 0 && h < 24 && mi >= 0 && mi < 60 && s >= 0 && s < 60;
-    Serial.println(ok && rtcWrite(y, mo, d, h, mi, s) ? "OK" : "ОШИБКА");
+    if (ok) {
+      timeval tv = {(time_t)toEpoch(y, mo, d, h, mi, s), 0};
+      settimeofday(&tv, nullptr);
+    }
+    Serial.println(!ok ? "ОШИБКА" : rtcWrite(y, mo, d, h, mi, s) ? "OK" :
+                   "OK, но без модуля DS3231 время собьётся при отключении питания");
   }
   else if (sscanf(line.c_str(), "interval %f", &a) == 1) {
     if (a >= 10 && a <= 86400) {
@@ -394,11 +490,11 @@ static bool runCommand(String line) {
     } else Serial.println("ОШИБКА: 10...86400");
   }
   else if (sscanf(line.c_str(), "range %f %f", &a, &b) == 2) {
-    if (a >= 300 && b <= 6000 && b > a + 50) {
+    if (a >= 300 && b <= 4000 && b > a + 50) {
       cfg.fmin = a; cfg.fmax = b;
       prefs.putFloat("fmin", a); prefs.putFloat("fmax", b);
       Serial.println("OK");
-    } else Serial.println("ОШИБКА: 300...6000, второе больше первого");
+    } else Serial.println("ОШИБКА: 300...4000, второе больше первого");
   }
   else if (sscanf(line.c_str(), "gf %f", &a) == 1) {
     cfg.gf = a;
@@ -453,11 +549,14 @@ static void console() {
 // ---------------------------------------------------------------------------
 
 void setup() {
-  setCpuFrequencyMhz(80);
+  setCpuFrequencyMhz(HW_AD620 ? 240 : 80);
   Serial.begin(115200);
   bool scheduled = esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_TIMER;
   loadSettings();
   pinMode(PIN_SIG, INPUT);
+#if HW_AD620
+  pinMode(PIN_TEST, INPUT);
+#endif
   analogSetAttenuation(ADC_11db);
   analogOn();
 

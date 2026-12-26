@@ -65,8 +65,10 @@ part("B", "Полка съёмная", 24-.125, D, NB)
 # C: purge waste. Two slots behind the P1S pair drop into one front-opening drawer under the shelf.
 SY0, SY1, SW = 16.75, 21.25, 13        # slot front, back, width
 WZ, WH, WY = 38.25, 4, -9              # drawer bottom, height, how far it is drawn open
-gapC = (36-2*mm(389))/3
-slots = [c+gapC+k*(gapC+mm(389))+(mm(389)-SW)/2 for k in (0, 1)]
+EDGE = .5                              # printers sit near the outer sides, leaving an arm gap
+P1X = [c+EDGE, c+36-EDGE-mm(389)]; ARM_C = 36-2*EDGE-2*mm(389); ARM_B = 24-EDGE-mm(492)
+assert ARM_C >= 4 and ARM_B >= 4
+slots = [q+(mm(389)-SW)/2 for q in P1X]
 box("C printer shelf", "wood", c, 0, MID0, 36, SY0, MID1-MID0); box("C printer shelf", "wood", c, SY1, MID0, 36, D-SY1, MID1-MID0)
 e = c
 for q in slots+[c+36]:
@@ -84,8 +86,8 @@ def printer(n, X, z, w, d, h, ams=None):
     box(n, "printer", X, 1, z, mm(w), mm(d), mm(h))
     if ams: aw, ad, ah = map(mm, ams[1:]); box(ams[0], "ams", X+(mm(w)-aw)/2, 2.5, z+mm(h), aw, ad, ah)
 AMS, AMS2 = ("AMS", 368, 283, 224), ("AMS 2 Pro", 372, 280, 226)
-printer("H2D", b+(24-mm(492))/2, BOT, 492, 514, 626, AMS2)
-for k in (0, 1): printer("P1S", c+gapC+k*(gapC+mm(389)), MID1, 389, 389, 458, AMS)
+printer("H2D", b+24-EDGE-mm(492), BOT, 492, 514, 626, AMS2)
+for q in P1X: printer("P1S", q, MID1, 389, 389, 458, AMS)
 printer("A2L", c+2.25, BOT, 544, 529, 505)
 box("AMS lite", "ams", c+2.25+mm(544)+.5, 5, BOT, 11, 11, 15)
 import random; random.seed(4)
@@ -225,7 +227,29 @@ def section():
     ax.text(-15, 60, "перед", fontsize=11)
     ax.set_xlim(-17, 40); ax.set_ylim(19, 82); ax.set_aspect("equal"); ax.axis("off")
     ax.set_title("Правая секция, вид сбоку: куда падают отходы P1S", fontsize=13); return f
+def access():
+    f, axs = plt.subplots(1, 2, figsize=(11, 7.5), gridspec_kw=dict(width_ratios=[39, 27]))
+    def b(ax, X, y, w, d_, t="", fc="white", tc="white", **k):
+        ax.add_patch(R((X, y), w, d_, fc=fc, ec="#333", lw=1, **k)); ax.text(X+w/2, y+d_/2, t, ha="center", va="center", color=tc, fontsize=12)
+    def arm(ax, x0, w, y, ends, t):
+        g = "#2f8f5b"; X = x0+w/2; ax.plot([X, X], [-4, y], color=g, lw=5, zorder=5)
+        for e in ends: ax.annotate("", (e, y), (X, y), arrowprops=dict(arrowstyle="-|>", lw=5, color=g, shrinkA=0), zorder=5)
+        ax.text(max(X, 7), -6.5, t, ha="center", fontsize=11, color="#1f6f43")
+    for ax, w in zip(axs, (36, 24)):
+        b(ax, -T, 0, T, D); b(ax, w, 0, T, D); ax.plot([-2, w+2], [D+1, D+1], color="#999", lw=4)
+        ax.set_xlim(-3, w+3); ax.set_ylim(-9, 29); ax.set_aspect("equal"); ax.axis("off"); ax.text(w/2, D+1.6, "стена", ha="center")
+    ax = axs[0]; ax.set_title("Верх справа: два P1S (вид сверху)", fontsize=12)
+    for q in P1X: b(ax, q-c, 1, mm(389), mm(389), "P1S", "#5b6470")
+    for q in slots: b(ax, q-c, SY0, SW, SY1-SY0, "", "#f6d9d0")
+    b(ax, 0, SY1, 36, T, "")
+    ax.text(slots[0]-c+SW/2, 22.7, "щели для отходов", ha="center", fontsize=9)
+    arm(ax, EDGE+mm(389), ARM_C, 19, (7, 29), f"проход для руки {ARM_C:.1f}\"")
+    ax = axs[1]; ax.set_title("Низ в середине: H2D (вид сверху)", fontsize=12)
+    b(ax, 24-EDGE-mm(492), 1, mm(492), mm(514), "H2D", "#5b6470")
+    arm(ax, 0, ARM_B, 22.8, (15,), f"проход для руки {ARM_B:.1f}\"")
+    return f
+access().savefig("access.png", dpi=150, bbox_inches="tight")
 section().savefig("waste.png", dpi=150, bbox_inches="tight")
 front().savefig("front.png", dpi=170, bbox_inches="tight")
 with PdfPages("cabinet.pdf") as p:
-    for g in (front, section, table, cuts, narrow): p.savefig(g())
+    for g in (front, section, access, table, cuts, narrow): p.savefig(g())

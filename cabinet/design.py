@@ -13,6 +13,8 @@ KERF, SHEET_L, SHEET_W = .125, 97, 49
 MID0, MID1 = 44, 45.5                 # double printer shelf
 BOT, TOP = KICK+T, H-T
 MB0, MB1 = 48.25, 49.75               # section B shelf sits higher: the H2D stands on a drawer
+CK = 4; CB = CK+T; MC0, MC1 = 45, 46.5 # section C: 4" kick for the warm-air duct, shelf 1" higher
+GAP = 1.5                              # cabinet stands off the wall on a flat 2x4 ledger
 PB0, PB1 = 5.5, 7                      # H2D platform (double)
 MODS = [("A", "филамент", 35), ("B", "H2D + филамент", 24), ("C", "A2L + 2 × P1S", 36)]
 mm = lambda v: v/25.4
@@ -24,9 +26,10 @@ x = 0; org = {}
 for m, _, w in MODS:
     org[m] = x+T
     box(m+" side", "wood", x, 0, 0, T, D, H); box(m+" side", "wood", x+T+w, 0, 0, T, D, H)
-    i = x+T; lo, hi = (MB0, MB1) if m == "B" else (MID0, MID1)
+    i = x+T; lo, hi = {"A": (MID0, MID1), "B": (MB0, MB1), "C": (MC0, MC1)}[m]
     part(m, "Боковина", H, D, 2)
-    if m != "B":
+    if m == "C": part(m, "Дно", w, D); part(m, "Цоколь передний", w, CK)
+    if m == "A":
         box(m+" bottom", "wood", i, 0, KICK, w, D, T)
         box(m+" kick", "wood", i, 2, 0, w, T, KICK); box(m+" kick", "wood", i, D-T, 0, w, T, KICK)
         part(m, "Дно", w, D); part(m, "Цоколь (перед, зад)", w, 3, 2)
@@ -66,22 +69,33 @@ part("B", "Полка съёмная", 24-.125, D, NB)
 
 # C: purge waste. Two slots behind the P1S pair drop into one front-opening drawer under the shelf.
 SY0, SY1, SW = 16.75, 21.25, 13        # slot front, back, width
-WZ, WH, WY = 38.25, 4, -9              # drawer bottom, height, how far it is drawn open
+WZ, WH, WY = 39.25, 4, -9              # drawer bottom, height, how far it is drawn open
 EDGE = .5                              # printers sit near the outer sides, leaving an arm gap
 P1X = [c+EDGE, c+36-EDGE-mm(389)]; ARM_C = 36-2*EDGE-2*mm(389); ARM_B = 24-EDGE-mm(492)
 assert ARM_C >= 4 and ARM_B >= 4
 slots = [q+(mm(389)-SW)/2 for q in P1X]
-box("C printer shelf", "wood", c, 0, MID0, 36, SY0, MID1-MID0); box("C printer shelf", "wood", c, SY1, MID0, 36, D-SY1, MID1-MID0)
+box("C printer shelf", "wood", c, 0, MC0, 36, SY0, MC1-MC0); box("C printer shelf", "wood", c, SY1, MC0, 36, D-SY1, MC1-MC0)
 e = c
 for q in slots+[c+36]:
-    box("C printer shelf", "wood", e, SY0, MID0, q-e, SY1-SY0, MID1-MID0); e = q+SW
-box("C backboard", "wood", c, SY1, MID1, 36, T, 10); part("C", "Щиток за принтерами", 36, 10)
+    box("C printer shelf", "wood", e, SY0, MC0, q-e, SY1-SY0, MC1-MC0); e = q+SW
+box("C backboard", "wood", c, SY1, MC1, 36, T, 10); part("C", "Щиток за принтерами", 36, 10)
 WX = c+.5
 box("C waste drawer", "adj", WX, WY, WZ, 35, TL, T)
 for xx in (WX, WX+35-T): box("C waste side", "adj", xx, WY, WZ+T, T, TL, WH-T)
 for yy in (WY, WY+TL-T): box("C waste lip", "adj", WX+T, yy, WZ+T, 35-2*T, T, WH-T)
 part("C", "Дно ящика для отходов", 35, TL); part("C", "Борт ящика боковой", TL, WH-T, 2); part("C", "Борт ящика перед / зад", 35-2*T, WH-T, 2)
-assert .25+TL-T >= SY1 and WZ+WH < MID0-1.5   # closed drawer catches the whole slot, clears the cleats
+assert .25+TL-T >= SY1 and WZ+WH < MC0-1.5   # closed drawer catches the whole slot, clears the cleats
+
+# C: warm air from the wall register. A lined duct under the bottom panel leads it out through the front kick.
+HX, HW, HY = c+14, 20, 21.75           # duct left edge, inner width, front edge of the slot in the bottom panel
+for X0, X1, y1 in ((c, HX, D), (HX, HX+HW, HY), (HX+HW, c+36, D)): box("C bottom", "wood", X0, 0, CK, X1-X0, y1, T)
+for X0, X1 in ((c, HX), (HX+HW, c+36)): box("C kick", "wood", X0, 2, 0, X1-X0, T, CK)
+box("C kick", "wood", HX, 2, 0, HW, T, .375); box("C kick", "wood", HX, 2, CK-.375, HW, T, .375)
+box("C grille", "ams", HX, 2.1, .375, HW, .3, CK-.75)
+for X0 in (HX-T, HX+HW): box("C runner", "wood", X0, 2+T, 0, T, D-2-T, CK)
+part("C", "Стенка воздуховода", D-2-T, CK, 2)
+box("C hood", "ams", HX, HY+.05, CB, HW, D+GAP-HY-.1, 12)
+assert HX+HW+T <= c+36 and .5+mm(529) < HY
 
 # B: same idea under the H2D: platform with a slot at the back, drawer below it instead of a kick
 QY0, QY1, QW, QX = 20.75, 23.25, 17, b+4.9
@@ -102,13 +116,13 @@ assert .125+BL-T >= QY1 and BZ+WH < PB0
 
 # printers (W,D,H mm)
 def printer(n, X, z, w, d, h, ams=None):
-    box(n, "printer", X, .25 if n == "H2D" else 1, z, mm(w), mm(d), mm(h))
+    box(n, "printer", X, {"H2D": .25, "A2L": .5}.get(n, 1), z, mm(w), mm(d), mm(h))
     if ams: aw, ad, ah = map(mm, ams[1:]); box(ams[0], "ams", X+(mm(w)-aw)/2, 2.5, z+mm(h), aw, ad, ah)
 AMS, AMS2 = ("AMS", 368, 283, 224), ("AMS 2 Pro", 372, 280, 226)
 printer("H2D", b+24-EDGE-mm(492), PB1, 492, 514, 626, AMS2)
-for q in P1X: printer("P1S", q, MID1, 389, 389, 458, AMS)
-printer("A2L", c+2.25, BOT, 544, 529, 505)
-box("AMS lite", "ams", c+2.25+mm(544)+.5, 5, BOT, 11, 11, 15)
+for q in P1X: printer("P1S", q, MC1, 389, 389, 458, AMS)
+printer("A2L", c+2.25, CB, 544, 529, 505)
+box("AMS lite", "ams", c+2.25+mm(544)+.5, 5, CB, 11, 11, 15)
 import random; random.seed(4)
 cols = ["#e4572e","#f3a712","#29a36a","#3b7dd8","#8e5bc0","#444444","#e889b5","#c9a27a"]
 def spools(X, w, z, rows=(1.2, 9.6)):
@@ -134,7 +148,7 @@ def ffd(items, cap, kerf=KERF):
     return bins
 strips = ffd(full, SHEET_L)
 nar = []                               # each: list of (width, row) in one strip
-for w in (10, 5.5, 5, 3.25, 3, 2.5, 1.5):
+for w in (10, 5.5, 5, 4, 3.25, 3, 2.5, 1.5):
     for bn in ffd(sorted([(l, f"{m} {n}") for m, n, l, ww, q in parts if ww == w for _ in range(q)], reverse=True), SHEET_L):
         for st in nar:
             if sum(q[0]+KERF for q in st)+w <= D: st.append((w, bn)); break
@@ -161,7 +175,7 @@ def sag(P, L, h):  # simply supported, centre load, E=2.4 GPa particleboard, mm
     return P*9.81*(L*25.4)**3/(48*2400*(D*25.4)*(h*25.4)**3/12)
 band = (6*H+(TOP-BOT)+(TOP-MID1)+2*(35+24+36)+4*(24+36)/2+35+4*bayA+2*24+8*tw+35)/12
 print("total", TOTAL, "strips", n_strips, "sheets", sheets, "narrow", len(nar), "cellA", cellA, )
-print("clear above AMS: H2D", MB0-PB1-mm(626+226), "P1S to ceiling", WALL_H-MID1-mm(458+224), "cellB", cellB)
+print("clear above AMS: H2D", MB0-PB1-mm(626+226), "P1S to ceiling", WALL_H-MC1-mm(458+224), "cellB", cellB)
 print("big pieces:", sum(len(q) for q in strips), "rips:", sheets)
 print("sag mm: C shelf 40kg@36 double", sag(40, 36, 1.5)*D/SY0, "B shelf 20kg@24", sag(20, 24, .75), "A 35in 18kg double", sag(18, 35, 1.5), "banding ft", band)
 print("spools total", sum(1 for q in boxes if q[0] == "spool"))
@@ -180,10 +194,10 @@ def front():
     f, ax = plt.subplots(figsize=(11, 8.5))
     ax.add_patch(R((-(WALL_W-TOTAL)/2, 0), WALL_W, WALL_H, fc="#f4f6f8", ec="#999", ls="--"))
     for n, k, X, Y, Z, w, d_, h in sorted(boxes, key=lambda q: -q[3]):
-        if n.endswith("rail") or n.endswith("cleat"): continue
+        if n.endswith("rail") or n.endswith("cleat") or n == "C hood": continue
         fc = {"wood": "white", "adj": "#cfe3f7", "printer": "#5b6470", "ams": "#8b95a3"}.get(k, k)
         ax.add_patch(R((X, Z), w, h, fc=fc, ec="#333", lw=.7, alpha=.55 if k[0] == "#" else 1))
-        if k in ("printer", "ams"): ax.text(X+w/2, Z+h/2, n, color="white", ha="center", va="center", fontsize=9)
+        if k in ("printer", "ams"): ax.text(X+w/2, Z+h/2, "тёплый воздух" if n == "C grille" else n, color="white", ha="center", va="center", fontsize=9)
     xx = 0
     for m, n, w in MODS:
         dim(ax, (xx, -3), (xx+w+2*T, -3), fr(w+2*T)); ax.text(xx+T+w/2, 81, f"{m}: {n}", ha="center", fontsize=10, weight="bold"); xx += w+2*T
@@ -192,7 +206,7 @@ def front():
     for z in ((PB1, MB0), (MB1, TOP)):
         xb = org["B"]+1.2; ax.annotate("", (xb, z[0]), (xb, z[1]), arrowprops=dict(arrowstyle="<->", lw=.8)); ax.text(xb+.4, z[1]-1.6, fr(z[1]-z[0]), fontsize=8, va="center", bbox=dict(fc="white", ec="none", pad=.4))
     X = TOTAL+3
-    for z0, z1 in ((BOT, MID0), (MID1, WALL_H)):
+    for z0, z1 in ((CB, MC0), (MC1, WALL_H)):
         ax.annotate("", (X, z0), (X, z1), arrowprops=dict(arrowstyle="<->", lw=.8)); ax.text(X+1, (z0+z1)/2, fr(z1-z0), fontsize=9, va="center")
     ax.set_xlim(-13, TOTAL+13); ax.set_ylim(-12, 88); ax.set_aspect("equal"); ax.axis("off")
     ax.set_title(f"Вид спереди. Глубина {fr(D)}. Голубое снимается", fontsize=13)
@@ -226,7 +240,7 @@ def narrow():
         for w, bn in st:
             X = 0
             for l, n in bn:
-                ax.add_patch(R((X, y), l, w, fc="white", ec="#222")); s = n.split(" (")[0].replace("Задняя планка", "Планка").replace("Борт лотка", "Борт").replace("Борт ящика", "Ящик").replace("Стойка под подставку", "Стойка").replace("Опорный брусок под полку", "Брусок")
+                ax.add_patch(R((X, y), l, w, fc="white", ec="#222")); s = n.split(" (")[0].replace("Задняя планка", "Планка").replace("Борт лотка", "Борт").replace("Борт ящика", "Ящик").replace("Стойка под подставку", "Стойка").replace("Опорный брусок под полку", "Брусок").replace("Стенка воздуховода", "Стенка возд.")
                 ax.text(X+l/2, y+w/2, f"{s} {fr(l)}×{fr(w)}", ha="center", va="center", fontsize=6 if l > 30 else 4.5); X += l+KERF
             y += w+KERF
         ax.set_xlim(-2, 99); ax.set_ylim(-1, 26); ax.set_aspect("equal")
@@ -241,22 +255,42 @@ def section():
             for q in ((y0, z, L, T), (y0, z+T, T, WH-T), (y0+L-T, z+T, T, WH-T)): b(ax, *q, fc="#cfe3f7", alpha=a_, ls=st)
     def drop(ax, y, z0, z1): ax.annotate("", (y, z1), (y, z0), arrowprops=dict(arrowstyle="-|>", lw=3, color="#e4572e"))
     P, A_ = "#5b6470", "#8b95a3"
-    b(ax, 0, MID0, SY0, MID1-MID0); b(ax, SY1, MID0, D-SY1, MID1-MID0)
-    b(ax, SY1, MID1, T, 10); b(ax, D-T, MID0-5, T, 5); b(ax, D-T, TOP-5, T, 5)
-    b(ax, 1, MID1, mm(389), mm(458), "P1S", P, "white"); b(ax, 2.5, MID1+mm(458), mm(283), mm(224), "AMS", A_, "white")
-    drawer(ax, .25, 14, WZ, TL); drop(ax, 19, MID1+9, WZ+1.2)
-    ax.plot([-3, D+1], [WALL_H+.3]*2, color="#999", lw=4); ax.text(-3, WALL_H+1.2, "потолочный выступ, 85\"", fontsize=10)
-    za = MID1+mm(458+224); ax.annotate("", (5, za), (5, WALL_H), arrowprops=dict(arrowstyle="<->")); ax.text(6, (za+WALL_H)/2, f"{WALL_H-za:.1f}\" над AMS", fontsize=10, va="center")
-    ax.set_title("Справа вверху: P1S, шкаф без крышки", fontsize=12); ax.set_ylim(32, 92); ax.plot([D+1]*2, [32, WALL_H], color="#999", lw=4)
+    b(ax, 0, MC0, SY0, MC1-MC0); b(ax, SY1, MC0, D-SY1, MC1-MC0)
+    b(ax, SY1, MC1, T, 10); b(ax, D-T, MC0-5, T, 5); b(ax, D-T, TOP-5, T, 5)
+    b(ax, 1, MC1, mm(389), mm(458), "P1S", P, "white"); b(ax, 2.5, MC1+mm(458), mm(283), mm(224), "AMS", A_, "white")
+    drawer(ax, .25, 14, WZ, TL); drop(ax, 19, MC1+9, WZ+1.2)
+    ax.plot([-3, D+GAP], [WALL_H+.3]*2, color="#999", lw=4); ax.text(-3, WALL_H+1.2, "потолочный выступ, 85\"", fontsize=10)
+    za = MC1+mm(458+224); ax.annotate("", (5, za), (5, WALL_H), arrowprops=dict(arrowstyle="<->")); ax.text(6, (za+WALL_H)/2, f"{WALL_H-za:.1f}\" над AMS", fontsize=10, va="center")
+    ax.set_title("Справа вверху: P1S, шкаф без крышки", fontsize=12); ax.set_ylim(32, 92); ax.plot([D+GAP]*2, [32, WALL_H], color="#999", lw=4)
     ax = ax2
     b(ax, 0, PB0, QY0, PB1-PB0); b(ax, QY1, PB0, D-QY1, PB1-PB0); b(ax, QY1, PB1, T, 10); b(ax, 0, MB0, D, MB1-MB0); b(ax, D-T, MB0-5, T, 5)
     b(ax, .25, PB1, mm(514), mm(626), "H2D", P, "white"); b(ax, 2.5, PB1+mm(626), mm(280), mm(226), "AMS 2 Pro", A_, "white")
     drawer(ax, .125, 15, BZ, BL); drop(ax, 22, PB1+9, BZ+1.2)
     zb = PB1+mm(852); ax.annotate("", (5, zb), (5, MB0), arrowprops=dict(arrowstyle="<->")); ax.text(6, (zb+MB0)/2, f"{MB0-zb:.1f}\" над AMS", fontsize=10, va="center")
-    ax.plot([-16, D+2], [-.3, -.3], color="#999", lw=4); ax.plot([D+1]*2, [0, 57], color="#999", lw=4)
+    ax.plot([-16, D+2], [-.3, -.3], color="#999", lw=4); ax.plot([D+GAP]*2, [0, 57], color="#999", lw=4)
     ax.set_title("Внизу в середине: H2D на подставке", fontsize=12); ax.set_ylim(-3, 57)
     for q in (axs_ for axs_ in f.axes): q.set_xlim(-17, 29); q.set_aspect("equal"); q.axis("off")
     return f
+def heat():
+    f, ax = plt.subplots(figsize=(11, 8))
+    def b(y, z, dy, dz, t="", fc="white", tc="#111", **k):
+        ax.add_patch(R((y, z), dy, dz, fc=fc, ec="#333", lw=1, **k))
+        if t: ax.text(y+dy/2, z+dz/2, t, ha="center", va="center", color=tc, fontsize=12)
+    b(0, CK, HY, T); b(2, 0, T, .375); b(2, CK-.375, T, .375); b(2.1, .375, .3, CK-.75, fc="#8b95a3")
+    b(.5, CB, mm(529), mm(505), "A2L", "#5b6470", "white")
+    W = D+GAP; b(HY+.05, CB, W-HY-.1, 12, fc="#fbe3cf"); b(2+T, .1, W-2-T-.1, CK-.2, fc="#fbe3cf")
+    ax.add_patch(R((W, CB+3), .8, 8, fc="#e4572e", ec="#333"))
+    ax.plot([W, W], [0, 30], color="#999", lw=4); ax.plot([-8, W], [-.2, -.2], color="#999", lw=4)
+    g = dict(arrowstyle="-|>", lw=4, color="#e4572e")
+    ax.plot([W-.2, HY+2, HY+2], [CB+7, CB+7, 2], color="#e4572e", lw=4); ax.annotate("", (-5, 2), (HY+2.1, 2), arrowprops=g)
+    k = dict(arrowprops=dict(arrowstyle="->"), fontsize=11)
+    ax.annotate("решётка отопления\nна стене (место примерное)", (W+.8, CB+7), (W+3, CB+14), **k)
+    ax.annotate("металлический короб", (HY+1, CB+11.5), (W+3, 25), **k)
+    ax.annotate("воздуховод под дном\n20 × 4\"", (12, .3), (9, -5.5), **k)
+    ax.annotate("решётка в цоколе", (2.2, 3), (-9, 8), **k)
+    ax.set_xlim(-10, 42); ax.set_ylim(-7, 31); ax.set_aspect("equal"); ax.axis("off")
+    ax.set_title("Правая секция, вид сбоку: отвод тёплого воздуха", fontsize=13); return f
+heat().savefig("heat.png", dpi=150, bbox_inches="tight")
 def access():
     f, axs = plt.subplots(1, 2, figsize=(11, 7.5), gridspec_kw=dict(width_ratios=[39, 27]))
     def b(ax, X, y, w, d_, t="", fc="white", tc="white", **k):
@@ -266,8 +300,8 @@ def access():
         for e in ends: ax.annotate("", (e, y), (X, y), arrowprops=dict(arrowstyle="-|>", lw=5, color=g, shrinkA=0), zorder=5)
         ax.text(max(X, 7), -6.5, t, ha="center", fontsize=11, color="#1f6f43")
     for ax, w in zip(axs, (36, 24)):
-        b(ax, -T, 0, T, D); b(ax, w, 0, T, D); ax.plot([-2, w+2], [D+1, D+1], color="#999", lw=4)
-        ax.set_xlim(-3, w+3); ax.set_ylim(-9, 29); ax.set_aspect("equal"); ax.axis("off"); ax.text(w/2, D+1.6, "стена", ha="center")
+        b(ax, -T, 0, T, D); b(ax, w, 0, T, D); ax.plot([-2, w+2], [D+GAP]*2, color="#999", lw=4)
+        ax.set_xlim(-3, w+3); ax.set_ylim(-9, 29); ax.set_aspect("equal"); ax.axis("off"); ax.text(w/2, D+GAP+.5, "стена", ha="center")
     ax = axs[0]; ax.set_title("Верх справа: два P1S (вид сверху)", fontsize=12)
     for q in P1X: b(ax, q-c, 1, mm(389), mm(389), "P1S", "#5b6470")
     for q in slots: b(ax, q-c, SY0, SW, SY1-SY0, "", "#f6d9d0")
@@ -282,4 +316,4 @@ access().savefig("access.png", dpi=150, bbox_inches="tight")
 section().savefig("waste.png", dpi=150, bbox_inches="tight")
 front().savefig("front.png", dpi=170, bbox_inches="tight")
 with PdfPages("cabinet.pdf") as p:
-    for g in (front, section, access, table, cuts, narrow): p.savefig(g())
+    for g in (front, section, heat, access, table, cuts, narrow): p.savefig(g())

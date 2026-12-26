@@ -12,7 +12,7 @@ T, D, H, KICK = .75, 24.375, 79.5, 3
 KERF, SHEET_L, SHEET_W = .125, 97, 49
 MID0, MID1 = 44, 45.5                 # double printer shelf
 BOT, TOP = KICK+T, H-T
-MODS = [("A", "филамент", 35), ("B", "H2D + P1S", 24), ("C", "A2L + P1S", 36)]
+MODS = [("A", "филамент", 35), ("B", "H2D + филамент", 24), ("C", "A2L + 2 × P1S", 36)]
 mm = lambda v: v/25.4
 boxes, parts = [], []                  # boxes: name,kind,x,y,z,dx,dy,dz ; y=0 is the front
 def box(n, k, x, y, z, a, b, c): boxes.append((n, k, x, y, z, a, b, c))
@@ -37,11 +37,11 @@ for m, _, w in MODS:
     x += w+2*T
 TOTAL = x
 # A: filament. Lower half: 2 bays x 4 pull-out trays. Upper half: 2 bays x 2 loose shelves. Both dividers come out.
-VARIANT = len(sys.argv) > 1            # any argument: fifth printer in the upper filament bay (render only)
+VARIANT = len(sys.argv) > 1            # any argument: fifth printer above the H2D (render only)
 bayA = (35-T)/2; a = org["A"]; NT = 4; pitch = (MID0-BOT)/NT; tw = bayA-1; TL = 22; NA = 2
 cellA = (TOP-MID1-NA*T)/(NA+1); shelvesA = [MID1+(k+1)*cellA+k*T for k in range(NA)]
 box("A divider", "wood", a+bayA, 0, BOT, T, D-T, MID0-BOT); part("A", "Перегородка нижняя (съёмная)", MID0-BOT, D-T)
-if not VARIANT: box("A divider", "wood", a+bayA, 0, MID1, T, D-T, TOP-MID1)
+box("A divider", "wood", a+bayA, 0, MID1, T, D-T, TOP-MID1)
 part("A", "Перегородка верхняя (съёмная)", TOP-MID1, D-T)
 trays = []
 for bi, bb in enumerate((a, a+bayA+T)):
@@ -51,27 +51,25 @@ for bi, bb in enumerate((a, a+bayA+T)):
         box("A tray", "adj", X, y, Z, tw, TL, T)
         for xx in (X, X+tw-T): box("A tray side", "adj", xx, y, Z+T, T, TL, 2.5)
         for yy in (y, y+TL-T): box("A tray lip", "adj", X+T, yy, Z+T, tw-2*T, T, 2.5)
-    if not VARIANT:
+    if True:
         for z in shelvesA: box("A shelf", "adj", bb, 0, z, bayA, D, T)
 part("A", "Дно лотка", tw, TL, 2*NT)
 part("A", "Борт лотка боковой", TL, 2.5, 4*NT); part("A", "Борт лотка перед / зад", tw-2*T, 2.5, 4*NT)
 part("A", "Полка съёмная", bayA-.125, D, 2*NA)
-# C: divider above the printer shelf, spool bay on the left
-bayC = (36-T)/2; c = org["C"]; NC = 2; cellC = (TOP-MID1-NC*T)/(NC+1)
-box("C divider", "wood", c+bayC, 0, MID1, T, D-T, TOP-MID1); part("C", "Перегородка верхняя", TOP-MID1, D-T)
-shelvesC = [MID1+(k+1)*cellC+k*T for k in range(NC)]
-for z in shelvesC: box("C shelf", "adj", c, 0, z, bayC, D, T)
-part("C", "Полка съёмная", bayC-.125, D, NC)
+# B upper: 2 loose shelves above the H2D; take them out for a fifth printer
+b, c = org["B"], org["C"]; NB = 2; shelvesB = [MID1+(k+1)*cellA+k*T for k in range(NB)]
+if not VARIANT:
+    for z in shelvesB: box("B shelf", "adj", b, 0, z, 24, D, T)
+part("B", "Полка съёмная", 24-.125, D, NB)
 
 # printers (W,D,H mm)
 def printer(n, X, z, w, d, h, ams=None):
     box(n, "printer", X, 1, z, mm(w), mm(d), mm(h))
     if ams: aw, ad, ah = map(mm, ams[1:]); box(ams[0], "ams", X+(mm(w)-aw)/2, 2.5, z+mm(h), aw, ad, ah)
-b = org["B"]
 AMS, AMS2 = ("AMS", 368, 283, 224), ("AMS 2 Pro", 372, 280, 226)
 printer("H2D", b+(24-mm(492))/2, BOT, 492, 514, 626, AMS2)
-printer("P1S", b+(24-mm(389))/2, MID1, 389, 389, 458, AMS)
-printer("P1S", c+bayC+T+(bayC-mm(389))/2, MID1, 389, 389, 458, AMS)
+gapC = (36-2*mm(389))/3            # both P1S side by side in one bay
+for k in (0, 1): printer("P1S", c+gapC+k*(gapC+mm(389)), MID1, 389, 389, 458, AMS)
 printer("A2L", c+1, BOT, 544, 529, 505)
 box("AMS lite", "ams", c+1+mm(544)+1.5, 5, BOT, 11, 11, 15)
 import random; random.seed(4)
@@ -82,11 +80,11 @@ def spools(X, w, z, rows=(1.2, 9.6)):
         col = random.choice(cols)
         for k in range(n): box("spool", random.choice(cols), X+.1+k*w/n, y, z, 2.7, 7.9, 7.9)
 for X, Z, y in trays: spools(X+T, tw-2*T, Z+T, (y+1.5, y+11))
-if VARIANT: printer("P1S (новый)", a+(35-mm(389))/2, MID1, 389, 389, 458, AMS)
+if VARIANT: printer("P1S (новый)", b+(24-mm(389))/2, MID1, 389, 389, 458, AMS)
 else:
-    for bb in (a, a+bayA+T):
-        for z in [MID1]+[q+T for q in shelvesA]: spools(bb, bayA, z)
-for z in [MID1]+[q+T for q in shelvesC]: spools(c, bayC, z)
+    for z in [MID1]+[q+T for q in shelvesB]: spools(b, 24, z)
+for bb in (a, a+bayA+T):
+    for z in [MID1]+[q+T for q in shelvesA]: spools(bb, bayA, z)
 
 # ---- cut plan: strips 24 3/8 x 97 (two per sheet); narrow pieces from one strip
 full = sorted([(l, f"{m} {n}") for m, n, l, w, q in parts if w > 20 for _ in range(q)], reverse=True)
@@ -123,10 +121,10 @@ def fr(v):
     return f'{w} {r}/{d}"'
 def sag(P, L, h):  # simply supported, centre load, E=2.4 GPa particleboard, mm
     return P*9.81*(L*25.4)**3/(48*2400*(D*25.4)*(h*25.4)**3/12)
-band = (6*H+(TOP-BOT)+(TOP-MID1)+2*(35+24+36)+4*(24+36)/2+35+4*bayA+2*bayC+8*tw)/12
-print("total", TOTAL, "strips", n_strips, "sheets", sheets, "narrow", len(nar), "cellA", cellA, "cellC", cellC)
+band = (6*H+(TOP-BOT)+(TOP-MID1)+2*(35+24+36)+4*(24+36)/2+35+4*bayA+2*24+8*tw)/12
+print("total", TOTAL, "strips", n_strips, "sheets", sheets, "narrow", len(nar), "cellA", cellA, )
 print("clear above AMS: H2D", MID0-BOT-mm(626+226), "P1S", TOP-MID1-mm(458+224))
-print("sag mm: C shelf 18kg@36 double", sag(18, 36, 1.5), " single", sag(18, 36, .75), "A 35in 18kg double", sag(18, 35, 1.5), "banding ft", band)
+print("sag mm: C shelf 40kg@36 double", sag(40, 36, 1.5), "B shelf 20kg@24", sag(20, 24, .75), "A 35in 18kg double", sag(18, 35, 1.5), "banding ft", band)
 print("spools total", sum(1 for q in boxes if q[0] == "spool"))
 with open("parts.csv", "w", newline="", encoding="utf-8-sig") as f:
     wr = csv.writer(f); wr.writerow(["Секция", "Деталь", "Длина, in", "Ширина, in", "Кол."])

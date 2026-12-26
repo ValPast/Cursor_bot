@@ -29,7 +29,7 @@ for m, _, w in MODS:
     part(m, "Боковина", H, D, 2); part(m, "Дно / крышка", w, D, 2)
     part(m, "Цоколь (перед, зад)", w, 3, 2); part(m, "Задняя планка верхняя", w, 5)
     if True:
-        box(m+" printer shelf", "wood", i, 0, MID0, w, D, MID1-MID0)
+        if m != "C": box(m+" printer shelf", "wood", i, 0, MID0, w, D, MID1-MID0)
         box(m+" rail", "wood", i, D-T, MID0-5, w, T, 5)
         part(m, "Полка средняя (2 слоя)", w, D, 2); part(m, "Задняя планка средняя", w, 5)
         part(m, "Опорный брусок под полку", 22, 1.5, 2)
@@ -62,16 +62,32 @@ if not VARIANT:
     for z in shelvesB: box("B shelf", "adj", b, 0, z, 24, D, T)
 part("B", "Полка съёмная", 24-.125, D, NB)
 
+# C: purge waste. Two slots behind the P1S pair drop into one front-opening drawer under the shelf.
+SY0, SY1, SW = 16.75, 21.25, 13        # slot front, back, width
+WZ, WH, WY = 38.25, 4, -9              # drawer bottom, height, how far it is drawn open
+gapC = (36-2*mm(389))/3
+slots = [c+gapC+k*(gapC+mm(389))+(mm(389)-SW)/2 for k in (0, 1)]
+box("C printer shelf", "wood", c, 0, MID0, 36, SY0, MID1-MID0); box("C printer shelf", "wood", c, SY1, MID0, 36, D-SY1, MID1-MID0)
+e = c
+for q in slots+[c+36]:
+    box("C printer shelf", "wood", e, SY0, MID0, q-e, SY1-SY0, MID1-MID0); e = q+SW
+box("C backboard", "wood", c, SY1, MID1, 36, T, 10); part("C", "Щиток за принтерами", 36, 10)
+WX = c+.5
+box("C waste drawer", "adj", WX, WY, WZ, 35, TL, T)
+for xx in (WX, WX+35-T): box("C waste side", "adj", xx, WY, WZ+T, T, TL, WH-T)
+for yy in (WY, WY+TL-T): box("C waste lip", "adj", WX+T, yy, WZ+T, 35-2*T, T, WH-T)
+part("C", "Дно ящика для отходов", 35, TL); part("C", "Борт ящика боковой", TL, WH-T, 2); part("C", "Борт ящика перед / зад", 35-2*T, WH-T, 2)
+assert .25+TL-T >= SY1 and WZ+WH < MID0-1.5   # closed drawer catches the whole slot, clears the cleats
+
 # printers (W,D,H mm)
 def printer(n, X, z, w, d, h, ams=None):
     box(n, "printer", X, 1, z, mm(w), mm(d), mm(h))
     if ams: aw, ad, ah = map(mm, ams[1:]); box(ams[0], "ams", X+(mm(w)-aw)/2, 2.5, z+mm(h), aw, ad, ah)
 AMS, AMS2 = ("AMS", 368, 283, 224), ("AMS 2 Pro", 372, 280, 226)
 printer("H2D", b+(24-mm(492))/2, BOT, 492, 514, 626, AMS2)
-gapC = (36-2*mm(389))/3            # both P1S side by side in one bay
 for k in (0, 1): printer("P1S", c+gapC+k*(gapC+mm(389)), MID1, 389, 389, 458, AMS)
-printer("A2L", c+1, BOT, 544, 529, 505)
-box("AMS lite", "ams", c+1+mm(544)+1.5, 5, BOT, 11, 11, 15)
+printer("A2L", c+2.25, BOT, 544, 529, 505)
+box("AMS lite", "ams", c+2.25+mm(544)+.5, 5, BOT, 11, 11, 15)
 import random; random.seed(4)
 cols = ["#e4572e","#f3a712","#29a36a","#3b7dd8","#8e5bc0","#444444","#e889b5","#c9a27a"]
 def spools(X, w, z, rows=(1.2, 9.6)):
@@ -97,7 +113,7 @@ def ffd(items, cap, kerf=KERF):
     return bins
 strips = ffd(full, SHEET_L)
 nar = []                               # each: list of (width, row) in one strip
-for w in (5, 3, 2.5, 1.5):
+for w in (10, 5, 3.25, 3, 2.5, 1.5):
     for bn in ffd(sorted([(l, f"{m} {n}") for m, n, l, ww, q in parts if ww == w for _ in range(q)], reverse=True), SHEET_L):
         for st in nar:
             if sum(q[0]+KERF for q in st)+w <= D: st.append((w, bn)); break
@@ -121,10 +137,10 @@ def fr(v):
     return f'{w} {r}/{d}"'
 def sag(P, L, h):  # simply supported, centre load, E=2.4 GPa particleboard, mm
     return P*9.81*(L*25.4)**3/(48*2400*(D*25.4)*(h*25.4)**3/12)
-band = (6*H+(TOP-BOT)+(TOP-MID1)+2*(35+24+36)+4*(24+36)/2+35+4*bayA+2*24+8*tw)/12
+band = (6*H+(TOP-BOT)+(TOP-MID1)+2*(35+24+36)+4*(24+36)/2+35+4*bayA+2*24+8*tw+35)/12
 print("total", TOTAL, "strips", n_strips, "sheets", sheets, "narrow", len(nar), "cellA", cellA, )
 print("clear above AMS: H2D", MID0-BOT-mm(626+226), "P1S", TOP-MID1-mm(458+224))
-print("sag mm: C shelf 40kg@36 double", sag(40, 36, 1.5), "B shelf 20kg@24", sag(20, 24, .75), "A 35in 18kg double", sag(18, 35, 1.5), "banding ft", band)
+print("sag mm: C shelf 40kg@36 double", sag(40, 36, 1.5)*D/SY0, "B shelf 20kg@24", sag(20, 24, .75), "A 35in 18kg double", sag(18, 35, 1.5), "banding ft", band)
 print("spools total", sum(1 for q in boxes if q[0] == "spool"))
 with open("parts.csv", "w", newline="", encoding="utf-8-sig") as f:
     wr = csv.writer(f); wr.writerow(["Секция", "Деталь", "Длина, in", "Ширина, in", "Кол."])
@@ -159,7 +175,7 @@ def front():
 def table():
     f, ax = plt.subplots(figsize=(11, 8.5)); ax.axis("off"); f.suptitle('Детали: меламин 3/4"', fontsize=13, y=.985)
     t = ax.table([[m, n, fr(l), fr(w), q] for m, n, l, w, q in parts], colLabels=["Секция", "Деталь", "Длина", "Ширина", "Кол."], colWidths=[.1, .42, .16, .16, .1], loc="center", cellLoc="left")
-    t.auto_set_font_size(False); t.set_fontsize(10); t.scale(1, 1.5); return f
+    t.auto_set_font_size(False); t.set_fontsize(10); t.scale(1, 1.38); return f
 def cuts():
     f, ax = plt.subplots(figsize=(11, 8.5)); ax.axis("off")
     ax.set_title(f'Раскрой: {sheets} листов 49×97", каждый сначала вдоль на 2 полосы по {fr(D)}', fontsize=13)
@@ -185,11 +201,31 @@ def narrow():
         for w, bn in st:
             X = 0
             for l, n in bn:
-                ax.add_patch(R((X, y), l, w, fc="white", ec="#222")); s = n.split(" (")[0].replace("Задняя планка", "Планка").replace("Борт лотка", "Борт").replace("Опорный брусок под полку", "Брусок")
+                ax.add_patch(R((X, y), l, w, fc="white", ec="#222")); s = n.split(" (")[0].replace("Задняя планка", "Планка").replace("Борт лотка", "Борт").replace("Борт ящика", "Ящик").replace("Опорный брусок под полку", "Брусок")
                 ax.text(X+l/2, y+w/2, f"{s} {fr(l)}×{fr(w)}", ha="center", va="center", fontsize=6 if l > 30 else 4.5); X += l+KERF
             y += w+KERF
         ax.set_xlim(-2, 99); ax.set_ylim(-1, 26); ax.set_aspect("equal")
     return f
+def section():
+    f, ax = plt.subplots(figsize=(11, 8.5))
+    def b(y, z, dy, dz, t="", fc="white", tc="#111", **k):
+        ax.add_patch(R((y, z), dy, dz, fc=fc, ec="#333", lw=1, **k))
+        if t: ax.text(y+dy/2, z+dz/2, t, ha="center", va="center", color=tc, fontsize=11)
+    b(0, TOP, D, T); b(0, MID0, SY0, MID1-MID0, "полка"); b(SY1, MID0, D-SY1, MID1-MID0)
+    b(SY1, MID1, T, 10); b(D-T, MID0-5, T, 5); b(D-T, TOP-5, T, 5)
+    b(1, MID1, mm(389), mm(458), "P1S", "#5b6470", "white"); b(2.5, MID1+mm(458), mm(283), mm(224), "AMS", "#8b95a3", "white")
+    for y0, a_, st in ((.25, 1, "-"), (-14, .35, "--")):
+        for q in ((y0, WZ, TL, T), (y0, WZ+T, T, WH-T), (y0+TL-T, WZ+T, T, WH-T)): b(*q, fc="#cfe3f7", alpha=a_, ls=st)
+    b(1, 22, mm(529), 3, "верх A2L", "#5b6470", "white")
+    ax.annotate("", (19, WZ+1.2), (19, MID1+9), arrowprops=dict(arrowstyle="-|>", lw=3, color="#e4572e"))
+    ax.annotate("щель 13 × 4 1/2\"\nза каждым P1S", (19, MID1), (28, MID1+13), arrowprops=dict(arrowstyle="->"), fontsize=11)
+    ax.annotate("щиток 10\"", (SY1+T, MID1+7), (28, MID1+6), arrowprops=dict(arrowstyle="->"), fontsize=11)
+    ax.annotate("общий ящик\nвыдвигается вперёд", (-8, WZ), (-14, 28), arrowprops=dict(arrowstyle="->"), fontsize=11)
+    ax.plot([D+1, D+1], [20, 82], color="#999", lw=4); ax.text(D+2, 24, "стена", fontsize=11)
+    ax.text(-15, 60, "перед", fontsize=11)
+    ax.set_xlim(-17, 40); ax.set_ylim(19, 82); ax.set_aspect("equal"); ax.axis("off")
+    ax.set_title("Правая секция, вид сбоку: куда падают отходы P1S", fontsize=13); return f
+section().savefig("waste.png", dpi=150, bbox_inches="tight")
 front().savefig("front.png", dpi=170, bbox_inches="tight")
 with PdfPages("cabinet.pdf") as p:
-    for g in (front, table, cuts, narrow): p.savefig(g())
+    for g in (front, section, table, cuts, narrow): p.savefig(g())
